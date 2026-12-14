@@ -12,16 +12,15 @@ npm install
 
 ## 运行测试
 
-提交前运行这两个测试：
+提交前运行：
 
 ```sh
-node src/pattern.test.js
-node src/model.test.js
+npm test
+npm run typecheck
+npm run build
 ```
 
-通过时分别打印 `pattern tests passed` 和 `model tests passed`。`npm test` 只运行第一个测试。
-
-再运行 `npm run build`，确认构建成功。
+`npm test` 通过时打印 `pattern tests passed` 和 `model tests passed`。`npm run typecheck` 运行 `tsc --noEmit`。
 
 ## 提交改动
 

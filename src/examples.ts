@@ -1,8 +1,9 @@
-function canvasOf(width, height, draw) {
+function canvasOf(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2d context unavailable");
   draw(ctx);
   return {
     image: ctx.getImageData(0, 0, width, height),
@@ -10,25 +11,25 @@ function canvasOf(width, height, draw) {
   };
 }
 
-function fill(ctx, color, d) {
+function fill(ctx: CanvasRenderingContext2D, color: string, d: string) {
   ctx.fillStyle = color;
   ctx.fill(new Path2D(d));
 }
 
-function stroke(ctx, color, width, d) {
+function stroke(ctx: CanvasRenderingContext2D, color: string, width: number, d: string) {
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.stroke(new Path2D(d));
 }
 
-function oval(ctx, color, x, y, rx, ry) {
+function oval(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, rx: number, ry: number) {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function ring(ctx, color, width, x, y, rx, ry, end = Math.PI * 2) {
+function ring(ctx: CanvasRenderingContext2D, color: string, width: number, x: number, y: number, rx: number, ry: number, end = Math.PI * 2) {
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.beginPath();
@@ -36,7 +37,7 @@ function ring(ctx, color, width, x, y, rx, ry, end = Math.PI * 2) {
   ctx.stroke();
 }
 
-function at(ctx, x, y, angle, scale, draw) {
+function at(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, scale: number, draw: () => void) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
@@ -45,7 +46,7 @@ function at(ctx, x, y, angle, scale, draw) {
   ctx.restore();
 }
 
-function within(ctx, d, draw) {
+function within(ctx: CanvasRenderingContext2D, d: string, draw: () => void) {
   ctx.save();
   ctx.clip(new Path2D(d));
   draw();
@@ -55,7 +56,7 @@ function within(ctx, d, draw) {
 const LEAF = "M0 0C25 -22 70 -26 100 0C70 26 25 22 0 0Z";
 const PETAL = "M0 -16C26 -42 68 -44 84 -14C92 6 78 34 52 40C28 44 6 28 0 16Z";
 
-function leaf(ctx, x, y, angle, scale) {
+function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, scale: number) {
   at(ctx, x, y, angle, scale, () => {
     fill(ctx, "#2E5132", LEAF);
     fill(ctx, "#4E846D", "M0 0C25 22 70 26 100 0Z");
@@ -109,9 +110,11 @@ const KOI_INK = [
   "M-44 -6C-32 -12 -18 -6 -18 6C-18 18 -32 20 -44 14Z",
   "M0 74C14 68 26 80 20 94C10 100 -2 92 0 74Z",
 ];
+import { type PixelMode } from "./pattern.js";
+
 const INK = "#2F2B2F";
 
-function koiSkin(ctx, white, red) {
+function koiSkin(ctx: CanvasRenderingContext2D, white: string, red: string) {
   fill(ctx, white, KOI_BODY);
   for (const d of KOI_RED) fill(ctx, red, d);
   for (const d of KOI_INK) fill(ctx, INK, d);
@@ -201,7 +204,17 @@ function gaiwan() {
   });
 }
 
-export const EXAMPLES = [
+export type Example = {
+  id: string;
+  name: string;
+  note: string;
+  columns: number;
+  threshold: number;
+  mode: PixelMode;
+  make: () => { image: ImageData; url: string };
+};
+
+export const EXAMPLES: Example[] = [
   { id: "camellia", name: "山茶花枝", note: "红山茶一朵，带花苞和三片叶", columns: 52, mode: "dominant", threshold: 20, make: camellia },
   { id: "koi", name: "红白锦鲤", note: "白底红纹，带墨斑和黑鳍根", columns: 56, mode: "dominant", threshold: 20, make: koi },
   { id: "gaiwan", name: "青花盖碗", note: "盖、碗、托三件，缠枝花纹", columns: 48, mode: "dominant", threshold: 20, make: gaiwan },

@@ -28,14 +28,14 @@ npm run dev
 
 开发服务器地址是 <http://localhost:5173/>。端口 5173 被占用时，`npm run dev` 会报错退出，不会换端口。
 
-运行测试：
+运行测试和类型检查：
 
 ```sh
 npm test
-node src/model.test.js
+npm run typecheck
 ```
 
-`npm test` 运行 `src/pattern.test.js`，测试图片转图纸和去背景。`node src/model.test.js` 测试接口地址的拼接和模型回复里图片的解析。
+`npm test` 运行 `src/pattern.test.ts` 和 `src/model.test.ts`。前者测试图片转图纸和去背景。后者测试接口地址的拼接和模型回复里图片的解析。`npm run typecheck` 运行 `tsc --noEmit`。
 
 构建并预览生产版本：
 

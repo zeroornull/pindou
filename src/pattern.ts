@@ -1,43 +1,33 @@
-// Recovered from https://pindou.easydown.cn/ page chunk
-// app/page-9dc7d6d5a426845f.js. Names are restored. This is not the original source.
-
-/** @typedef {{ r: number, g: number, b: number }} Rgb */
-/** @typedef {{ key: string, hex: string, rgb: Rgb }} PaletteColor */
-/** @typedef {{ key: string, color: string, isExternal?: boolean }} Cell */
+import { mustHex, type Hex, type PaletteColor, type Rgb } from "./color.js";
 
 export const ERASE = "ERASE";
 
-export const EXTERNAL_CELL = { key: ERASE, color: "#FFFFFF", isExternal: true };
+export type Cell = { key: string; color: Hex; isExternal?: boolean };
+
+export const EXTERNAL_CELL: Cell = { key: ERASE, color: mustHex("#FFFFFF"), isExternal: true };
 
 export const PixelMode = {
   Outline: "outline",
   Dominant: "dominant",
   Average: "average",
-};
+} as const;
 
-export const BRANDS = ["MARD", "COCO", "漫漫", "盼盼", "咪小窝"];
+export type PixelMode = (typeof PixelMode)[keyof typeof PixelMode];
 
-export const COLOR_COUNTS = [291, 221, 144, 120, 96, 72, 48, 24];
+export type Raster = { width: number; height: number; data: Uint8ClampedArray };
 
-export const DEFAULT_DOWNLOAD = {
-  showGrid: true,
-  gridInterval: 10,
-  showCoordinates: true,
-  showCellNumbers: true,
-  includeStats: true,
-  exportCsv: false,
-};
+export type Pattern = { grid: Cell[][]; N: number; M: number };
 
-export function colorDistance(a, b) {
+export function colorDistance(a: Rgb, b: Rgb) {
   const dr = a.r - b.r;
   const dg = a.g - b.g;
   const db = a.b - b.b;
   return Math.sqrt(dr * dr + dg * dg + db * db);
 }
 
-export function findClosestPaletteColor(rgb, palette) {
+export function findClosestPaletteColor(rgb: Rgb, palette: PaletteColor[]): PaletteColor {
   if (!palette || palette.length === 0) {
-    return { key: "ERR", hex: "#000000", rgb: { r: 0, g: 0, b: 0 } };
+    return { key: "ERR", hex: mustHex("#000000"), rgb: { r: 0, g: 0, b: 0 } };
   }
   let bestDistance = Infinity;
   let best = palette[0];
@@ -52,7 +42,7 @@ export function findClosestPaletteColor(rgb, palette) {
   return best;
 }
 
-function sampleOutline(image, x, y, width, height) {
+function sampleOutline(image: Raster, x: number, y: number, width: number, height: number): Rgb | null {
   const sampleCols = Math.min(width, 24);
   const sampleRows = Math.min(height, 24);
   const sampleCount = sampleCols * sampleRows;
@@ -124,7 +114,7 @@ function sampleOutline(image, x, y, width, height) {
   const highMean = lowSum.map((value, channel) => (sum[channel] - value) / highCount);
   let preferLow = lowCount >= highCount;
   const minorityBins = preferLow ? highBins : lowBins;
-  const onEdge = (bin) => binCounts[bin] > 0 && minorityBins[bin] >= 0.4 * binCounts[bin];
+  const onEdge = (bin: number) => binCounts[bin] > 0 && minorityBins[bin] >= 0.4 * binCounts[bin];
   if (
     onEdge(4) &&
     ((onEdge(3) && onEdge(5)) ||
@@ -150,7 +140,7 @@ function sampleOutline(image, x, y, width, height) {
   return { r: chosen[0], g: chosen[1], b: chosen[2] };
 }
 
-function sampleBlock(image, x, y, width, height, mode) {
+function sampleBlock(image: Raster, x: number, y: number, width: number, height: number, mode: PixelMode): Rgb | null {
   if (mode === PixelMode.Outline) return sampleOutline(image, x, y, width, height);
   let red = 0;
   let green = 0;
@@ -193,7 +183,7 @@ function sampleBlock(image, x, y, width, height, mode) {
   return dominant;
 }
 
-function calculatePixelGrid(image, columns, rows, palette, mode, fallback) {
+function calculatePixelGrid(image: Raster, columns: number, rows: number, palette: PaletteColor[], mode: PixelMode, fallback: PaletteColor) {
   const grid = Array.from({ length: rows }, () =>
     Array.from({ length: columns }, () => ({ key: fallback.key, color: fallback.hex })),
   );
@@ -232,12 +222,12 @@ function calculatePixelGrid(image, columns, rows, palette, mode, fallback) {
   return grid;
 }
 
-function mergeSimilarColors(grid, palette, threshold) {
+function mergeSimilarColors(grid: Cell[][], palette: PaletteColor[], threshold: number) {
   const rows = grid.length;
   const columns = grid[0].length;
   const rgbByKey = new Map(palette.map((color) => [color.key, color.rgb]));
   const colorByKey = new Map(palette.map((color) => [color.key, color]));
-  const counts = {};
+  const counts: Record<string, number> = {};
   for (const cell of grid.flat()) {
     if (cell && cell.key && !cell.isExternal && cell.key !== ERASE) {
       counts[cell.key] = (counts[cell.key] || 0) + 1;
@@ -276,7 +266,7 @@ function mergeSimilarColors(grid, palette, threshold) {
   return merged;
 }
 
-export function pixelateImageData(image, columns, threshold, mode, palette) {
+export function pixelateImageData(image: Raster, columns: number, threshold: number, mode: PixelMode, palette: PaletteColor[]): Pattern {
   if (!palette.length) {
     throw new Error("当前可用颜色板为空（可能所有颜色都被排除了），无法处理图像。");
   }
@@ -293,11 +283,11 @@ export function pixelateImageData(image, columns, threshold, mode, palette) {
   };
 }
 
-export function removeBackground(grid) {
+export function removeBackground(grid: Cell[][]): { ok: true; grid: Cell[][] } | { ok: false; reason: string } {
   const rows = grid.length;
   const columns = grid[0].length;
-  const borderCounts = new Map();
-  const countBorder = (row, col) => {
+  const borderCounts = new Map<string, number>();
+  const countBorder = (row: number, col: number) => {
     const cell = grid[row] && grid[row][col];
     if (cell && !cell.isExternal && cell.key !== ERASE) {
       borderCounts.set(cell.key, (borderCounts.get(cell.key) || 0) + 1);
@@ -324,8 +314,8 @@ export function removeBackground(grid) {
   }
   const next = grid.map((row) => row.map((cell) => ({ ...cell })));
   const seen = Array.from({ length: rows }, () => Array(columns).fill(false));
-  const stack = [];
-  const push = (row, col) => {
+  const stack: { row: number; col: number }[] = [];
+  const push = (row: number, col: number) => {
     if (row < 0 || row >= rows || col < 0 || col >= columns || seen[row][col]) return;
     const cell = next[row][col];
     if (cell && !cell.isExternal && cell.key === backgroundKey) {
@@ -345,7 +335,9 @@ export function removeBackground(grid) {
     return { ok: false, reason: "未找到可去除的背景区域。" };
   }
   while (stack.length > 0) {
-    const { row, col } = stack.pop();
+    const nextCell = stack.pop();
+    if (!nextCell) break;
+    const { row, col } = nextCell;
     next[row][col] = { ...EXTERNAL_CELL };
     push(row - 1, col);
     push(row + 1, col);

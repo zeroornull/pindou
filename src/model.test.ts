@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { assistantText, completionsUrl, extractImage, modelReady } from "./model.js";
 
-function reply(content, extra = {}) {
+function reply(content: unknown, extra: Record<string, unknown> = {}) {
   return { choices: [{ message: { role: "assistant", content, ...extra } }] };
 }
 

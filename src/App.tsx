@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { type Hex, type Rgb } from "./color.js";
+import { type Example } from "./examples.js";
+import { type ModelConfig } from "./model.js";
 import { BRANDS, HUE_GROUPS, TIERS, hueGroup } from "./palette.js";
-import { renderPattern } from "./render.js";
+import { gridStep, renderPattern, strokeCells, type GridPoint } from "./render.js";
 import { useStudio } from "./useStudio.js";
 
 const GRID_COLORS = ["#3d3832", "#9a3b32", "#2c4f86", "#2c5c4e", "#5b3d78", "#b8612a"];
 
-function ExampleCard({ example, onOpen }) {
+function ExampleCard({ example, onOpen }: { example: Example; onOpen: () => void }) {
   const url = useMemo(() => example.make().url, [example]);
   return (
     <button type="button" onClick={onOpen}>
@@ -16,7 +19,7 @@ function ExampleCard({ example, onOpen }) {
   );
 }
 
-function ModelDialog({ config, onSave, onClose }) {
+function ModelDialog({ config, onSave, onClose }: { config: ModelConfig; onSave: (config: ModelConfig) => void; onClose: () => void }) {
   const [form, setForm] = useState(config);
   return (
     <div className="sheet" onClick={onClose}>
@@ -47,9 +50,10 @@ function ModelDialog({ config, onSave, onClose }) {
 
 export function App() {
   const studio = useStudio();
-  const previewRef = useRef(null);
-  const boardRef = useRef(null);
-  const [drag, setDrag] = useState(null);
+  const previewRef = useRef<HTMLCanvasElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const strokeRef = useRef<GridPoint | null>(null);
+  const [drag, setDrag] = useState<GridPoint | null>(null);
   const [downloadForm, setDownloadForm] = useState({
     showGrid: true,
     gridInterval: 10,
@@ -61,15 +65,15 @@ export function App() {
   });
   const [feedbackText, setFeedbackText] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [hue, setHue] = useState("全部");
-  const [accountTab, setAccountTab] = useState("upload");
-  const [installEvent, setInstallEvent] = useState(null);
-  const [lens, setLens] = useState(null);
+  const [hue, setHue] = useState<(typeof HUE_GROUPS)[number]>("全部");
+  const [accountTab, setAccountTab] = useState<"upload" | "export">("upload");
+  const [installEvent, setInstallEvent] = useState<InstallPrompt | null>(null);
+  const [lens, setLens] = useState<GridPoint | null>(null);
 
   useEffect(() => {
-    const onPrompt = (event) => {
+    const onPrompt = (event: Event) => {
       event.preventDefault();
-      setInstallEvent(event);
+      if (isInstallPrompt(event)) setInstallEvent(event);
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
@@ -92,8 +96,9 @@ export function App() {
     });
   }, [studio.pattern, studio.zoom, studio.label, studio.brand]);
 
-  function cellAt(event) {
+  function cellAt(event: PointerEvent<HTMLCanvasElement>): GridPoint {
     const canvas = previewRef.current;
+    if (!canvas) return { row: 0, col: 0 };
     const rect = canvas.getBoundingClientRect();
     const x = ((event.clientX - rect.left) / rect.width) * canvas.width;
     const y = ((event.clientY - rect.top) / rect.height) * canvas.height;
@@ -104,24 +109,34 @@ export function App() {
     };
   }
 
-  function onPointerDown(event) {
+  function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (!studio.manual || !studio.pattern) return;
     const cell = cellAt(event);
-    if (studio.tool === "region") setDrag(cell);
-    else studio.editCell(cell.row, cell.col);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (studio.tool === "region") {
+      setDrag(cell);
+      return;
+    }
+    strokeRef.current = cell;
+    studio.editCells([cell]);
   }
 
-  function onPointerMove(event) {
+  function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
     if (lens && studio.pattern) setLens(cellAt(event));
     if (!studio.manual || studio.tool === "region" || event.buttons !== 1) return;
+    const last = strokeRef.current;
+    if (!last) return;
     const cell = cellAt(event);
-    studio.editCell(cell.row, cell.col);
+    studio.editCells(strokeCells(last, cell));
+    strokeRef.current = cell;
   }
 
-  function onPointerUp(event) {
-    if (!drag) return;
-    const cell = cellAt(event);
-    studio.eraseRect(drag.row, drag.col, cell.row, cell.col);
+  function finishPointer(event: PointerEvent<HTMLCanvasElement>, erase: boolean) {
+    strokeRef.current = null;
+    if (erase && drag && studio.manual && studio.tool === "region") {
+      const cell = cellAt(event);
+      studio.eraseRect(drag.row, drag.col, cell.row, cell.col);
+    }
     setDrag(null);
   }
 
@@ -193,18 +208,22 @@ export function App() {
                     </>
                   ) : null}
                 </div>
-                <div className="preview-wrap" ref={boardRef}>
-                  <canvas
-                    ref={previewRef}
-                    onPointerDown={onPointerDown}
-                    onPointerUp={onPointerUp}
-                    onPointerMove={onPointerMove}
-                  />
+                <div className="preview-frame" ref={boardRef}>
+                  <div className="preview-wrap">
+                    <canvas
+                      ref={previewRef}
+                      style={{ touchAction: studio.manual ? "none" : "auto" }}
+                      onPointerDown={onPointerDown}
+                      onPointerUp={(event) => finishPointer(event, true)}
+                      onPointerCancel={(event) => finishPointer(event, false)}
+                      onPointerMove={onPointerMove}
+                    />
+                  </div>
                   {lens && studio.pattern ? (
                     <div className="lens" aria-hidden="true">
                       {Array.from({ length: 5 }, (_, y) =>
                         Array.from({ length: 5 }, (_, x) => {
-                          const cell = studio.pattern.grid[lens.row - 2 + y]?.[lens.col - 2 + x];
+                          const cell = studio.pattern?.grid[lens.row - 2 + y]?.[lens.col - 2 + x];
                           return <i key={`${x}-${y}`} style={{ background: cell && !cell.isExternal ? cell.color : "transparent" }} />;
                         }),
                       )}
@@ -270,7 +289,10 @@ export function App() {
               <input className="wide" type="number" min="0" max="100" value={studio.threshold} onChange={(event) => studio.setThreshold(Number(event.target.value))} />
             </label>
             <label className="field">处理模式
-              <select value={studio.mode} onChange={(event) => studio.setMode(event.target.value)}>
+              <select value={studio.mode} onChange={(event) => {
+                const value = event.target.value;
+                if (value === "outline" || value === "dominant" || value === "average") studio.setMode(value);
+              }}>
                 <option value="outline">轮廓优先</option>
                 <option value="dominant">卡通 (主色)</option>
                 <option value="average">真实 (平均)</option>
@@ -361,20 +383,20 @@ export function App() {
             }}
           >
             <h2>下载图纸设置</h2>
-            {[
+            {([
               ["showGrid", "显示网格线"],
               ["showCoordinates", "显示坐标数字"],
               ["showCellNumbers", "格内色号"],
               ["includeStats", "包含色号统计"],
               ["exportCsv", "同时导出源数据"],
-            ].map(([key, text]) => (
+            ] as const).map(([key, text]) => (
               <label className="field" key={key}>
                 {text}
                 <input type="checkbox" checked={downloadForm[key]} onChange={(event) => setDownloadForm({ ...downloadForm, [key]: event.target.checked })} />
               </label>
             ))}
             <label className="field">网格间隔
-              <input type="number" min="1" max="50" value={downloadForm.gridInterval} onChange={(event) => setDownloadForm({ ...downloadForm, gridInterval: Number(event.target.value) })} />
+              <input type="number" min="1" max="50" value={downloadForm.gridInterval} onChange={(event) => setDownloadForm({ ...downloadForm, gridInterval: gridStep(event.target.value) })} />
             </label>
             <div className="row">
               {GRID_COLORS.map((color) => (
@@ -416,15 +438,14 @@ export function App() {
         <div className="sheet" onClick={() => studio.setPaletteOpen(false)}>
           <div className="dialog" onClick={(event) => event.stopPropagation()}>
             <h2>色板管理</h2>
-            <p className="note">点一颗豆子可以把它排除或加回。导入文件需要 selectedHexValues。</p>
+            <p className="note">点一颗豆子把它排除或加回，下次生成图纸时生效。进入手动编辑后，点一颗是选择画笔，点到已经排除的颜色会把它加回来。导入文件需要 selectedHexValues。</p>
             <div className="row">
               {HUE_GROUPS.map((group) => (
                 <button key={group} className="chip" type="button" aria-pressed={hue === group} onClick={() => setHue(group)}>{group}</button>
               ))}
             </div>
             <div className="palette-grid">
-              {studio.palette
-                .concat(TIERS[0].hexes.filter((hex) => studio.excluded.has(hex)).map((hex) => ({ hex, rgb: hexToRgb(hex), key: hex })))
+              {[...studio.palette, ...TIERS[0].hexes.filter((hex) => studio.excluded.has(hex)).map((hex) => ({ hex, rgb: hexToRgb(hex), key: hex }))]
                 .filter((color, index, list) => list.findIndex((item) => item.hex === color.hex) === index)
                 .filter((color) => hue === "全部" || hueGroup(color.rgb || hexToRgb(color.hex)) === hue)
                 .slice(0, 291)
@@ -433,11 +454,22 @@ export function App() {
                     key={color.hex}
                     type="button"
                     aria-pressed={!studio.excluded.has(color.hex)}
+                    data-brush={studio.manual && studio.selectedHex === color.hex ? "true" : "false"}
                     title={color.hex}
                     style={{ background: color.hex }}
                     onClick={() => {
+                      const inTier = studio.tier.hexes.includes(color.hex);
+                      if (studio.excluded.has(color.hex) && !inTier) {
+                        studio.setNotice("当前色数里没有这颗豆子。");
+                        return;
+                      }
+                      if (studio.manual) {
+                        if (!inTier) return;
+                        if (studio.excluded.has(color.hex)) studio.toggleExcluded(color.hex);
+                        studio.setSelectedHex(color.hex);
+                        return;
+                      }
                       studio.toggleExcluded(color.hex);
-                      studio.setSelectedHex(color.hex);
                     }}
                   />
                 ))}
@@ -469,7 +501,13 @@ export function App() {
   );
 }
 
-function hexToRgb(hex) {
+type InstallPrompt = Event & { prompt: () => void };
+
+function isInstallPrompt(event: Event): event is InstallPrompt {
+  return "prompt" in event && typeof event.prompt === "function";
+}
+
+function hexToRgb(hex: Hex): Rgb {
   const value = parseInt(hex.slice(1), 16);
   return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
 }

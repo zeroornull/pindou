@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { App } from "./App.jsx";
+import { App } from "./App.js";
 import "./studio.css";
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
@@ -9,4 +9,6 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   });
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+const root = document.getElementById("root");
+if (!root) throw new Error("missing #root");
+createRoot(root).render(<App />);

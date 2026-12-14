@@ -1,23 +1,61 @@
 import raw from "./palette-data.json";
+import { BRANDS, mustHex, type Brand, type CatalogColor, type Hex, type Rgb } from "./color.js";
 
-export const BRANDS = ["MARD", "COCO", "漫漫", "盼盼", "咪小窝"];
+export { BRANDS };
 
-export const COLORS = raw.map((color) => ({
-  key: color.codes.MARD,
-  hex: color.hex.toUpperCase(),
-  rgb: color.rgb,
-  codes: color.codes,
-}));
+function isRgb(value: unknown): value is Rgb {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "r" in value &&
+    typeof value.r === "number" &&
+    "g" in value &&
+    typeof value.g === "number" &&
+    "b" in value &&
+    typeof value.b === "number"
+  );
+}
+
+function codesOf(value: unknown): Record<Brand, string> | null {
+  if (typeof value !== "object" || value === null) return null;
+  const found = new Map<string, string>();
+  for (const [name, entry] of Object.entries(value)) {
+    if (typeof entry === "string") found.set(name, entry);
+  }
+  if (!BRANDS.every((brand) => found.has(brand))) return null;
+  return {
+    MARD: found.get("MARD") ?? "",
+    COCO: found.get("COCO") ?? "",
+    漫漫: found.get("漫漫") ?? "",
+    盼盼: found.get("盼盼") ?? "",
+    咪小窝: found.get("咪小窝") ?? "",
+  };
+}
+
+function catalogColor(entry: unknown): CatalogColor {
+  if (typeof entry !== "object" || entry === null) throw new Error("palette entry is not an object");
+  if (!("hex" in entry) || typeof entry.hex !== "string") throw new Error("palette entry has no hex");
+  if (!("rgb" in entry) || !isRgb(entry.rgb)) throw new Error("palette entry has no rgb");
+  const codes = "codes" in entry ? codesOf(entry.codes) : null;
+  if (!codes) throw new Error("palette entry has no codes");
+  return { key: codes.MARD, hex: mustHex(entry.hex), rgb: entry.rgb, codes };
+}
+
+if (!Array.isArray(raw)) throw new Error("palette data is not a list");
+
+export const COLORS: CatalogColor[] = raw.map(catalogColor);
 
 const byHex = new Map(COLORS.map((color) => [color.hex, color]));
 
-export function labelOf(hex, brand) {
-  return byHex.get(String(hex).toUpperCase())?.codes[brand] || "?";
+export function labelOf(hex: Hex, brand: Brand) {
+  return byHex.get(hex)?.codes[brand] || "?";
 }
 
-function weighted(a, b) {
+function weighted(a: number[], b: number[]) {
   return 2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2;
 }
+
+type Ranked = { hex: Hex; rgb: number[] };
 
 function rankedHexes() {
   const anchors = [
@@ -39,9 +77,9 @@ function rankedHexes() {
   const remaining = new Set(
     COLORS.map((color) => ({ hex: color.hex, rgb: [color.rgb.r, color.rgb.g, color.rgb.b] })),
   );
-  const picked = [];
+  const picked: Ranked[] = [];
   for (const anchor of anchors) {
-    let best = null;
+    let best: Ranked | null = null;
     let bestDistance = Infinity;
     for (const item of remaining) {
       const distance = weighted(item.rgb, anchor);
@@ -55,7 +93,7 @@ function rankedHexes() {
     remaining.delete(best);
   }
   while (remaining.size) {
-    let best = null;
+    let best: Ranked | null = null;
     let bestDistance = -1;
     for (const item of remaining) {
       let nearest = Infinity;
@@ -67,6 +105,7 @@ function rankedHexes() {
         best = item;
       }
     }
+    if (!best) break;
     picked.push(best);
     remaining.delete(best);
   }
@@ -84,12 +123,12 @@ export const TIERS = [291, 221, 144, 120, 96, 72, 48, 24].map((size) => ({
     size === 291 ? "完整参考色卡" : size === 221 ? "MARD 基础 A–H、M 系列" : "均衡精选，不是品牌官方套装",
 }));
 
-export function colorsFor(hexes, excluded) {
+export function colorsFor(hexes: readonly Hex[], excluded: ReadonlySet<Hex>) {
   const allow = new Set(hexes);
   return COLORS.filter((color) => allow.has(color.hex) && !excluded.has(color.hex));
 }
 
-export function hueGroup(rgb) {
+export function hueGroup(rgb: Rgb) {
   const max = Math.max(rgb.r, rgb.g, rgb.b);
   const min = Math.min(rgb.r, rgb.g, rgb.b);
   const light = (max + min) / 2;
@@ -110,4 +149,4 @@ export function hueGroup(rgb) {
   return "紫色";
 }
 
-export const HUE_GROUPS = ["全部", "红粉", "橙黄", "绿色", "蓝色", "紫色", "棕色", "黑白灰"];
+export const HUE_GROUPS = ["全部", "红粉", "橙黄", "绿色", "蓝色", "紫色", "棕色", "黑白灰"] as const;
