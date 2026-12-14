@@ -73,7 +73,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   border-radius: 16px;
   padding: 8px;
 }
-.examples img, .examples canvas, .swatch-preview {
+.examples img, .swatch-preview {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;

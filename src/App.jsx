@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BRANDS, HUE_GROUPS, TIERS, hueGroup } from "./palette.js";
 import { renderPattern } from "./render.js";
 import { useStudio } from "./useStudio.js";
@@ -6,16 +6,10 @@ import { useStudio } from "./useStudio.js";
 const GRID_COLORS = ["#3d3832", "#9a3b32", "#2c4f86", "#2c5c4e", "#5b3d78", "#b8612a"];
 
 function ExampleCard({ example, onOpen }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const made = example.make();
-    const canvas = ref.current;
-    const ctx = canvas.getContext("2d");
-    ctx.putImageData(made.image, 0, 0);
-  }, [example]);
+  const url = useMemo(() => example.make().url, [example]);
   return (
     <button type="button" onClick={onOpen}>
-      <canvas ref={ref} width={example.id === "rocket" ? 160 : 180} height={example.id === "rocket" ? 220 : 180} />
+      <img src={url} alt="" />
       <b>{example.name}</b>
       <small>{example.note}</small>
     </button>
