@@ -1,6 +1,11 @@
 {
   "name": "pingdou-demo",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zeroornull/pindou.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
