@@ -10,4 +10,5 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+.cursor/
 *.swp
